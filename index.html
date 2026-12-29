@@ -168,7 +168,22 @@ html,body{height:100%;background:#f4f5f7;overflow-x:hidden}
 <body>
 
 <!-- LOGIN -->
-<div id="s-login" class="scr on">
+<div id="s-unit" class="scr on">
+  <div class="hdr"><img class="hdr-logo" src="icon-192.png" alt="TGH K9"><div><div class="hdr-t">K9 Training Log</div><div class="hdr-s">Tampa General Hospital</div></div></div>
+  <div class="body">
+    <img class="login-logo" src="icon-192.png" alt="TGH K9">
+    <div class="pg-title">Unit Sign-In</div>
+    <div class="pg-sub" id="unit-sub">Checking sign-in&hellip;</div>
+    <form id="unit-form" style="display:none">
+      <div class="field"><label for="unit-email">Unit email</label><input id="unit-email" type="email" autocomplete="username" required></div>
+      <div class="field"><label for="unit-pass">Unit password</label><input id="unit-pass" type="password" autocomplete="current-password" required></div>
+      <button class="pbtn" id="unit-btn" type="submit">Sign In</button>
+      <div id="unit-err" class="pin-err" role="alert"></div>
+    </form>
+  </div>
+</div>
+
+<div id="s-login" class="scr">
   <div class="hdr"><img class="hdr-logo" src="icon-192.png" alt="TGH K9"><div><div class="hdr-t">K9 Training Log</div><div class="hdr-s">Tampa General Hospital</div></div></div>
   <div class="body">
     <img class="login-logo" src="icon-192.png" alt="TGH K9">
@@ -366,6 +381,7 @@ html,body{height:100%;background:#f4f5f7;overflow-x:hidden}
 <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 import { getFirestore, doc, getDoc, setDoc, collection, addDoc, deleteDoc, query, orderBy, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 
 emailjs.init('Tgvfvca0bjn96BBek');
@@ -380,6 +396,7 @@ const firebaseConfig = {
 };
 const fbApp = initializeApp(firebaseConfig);
 const db = getFirestore(fbApp);
+const auth = getAuth(fbApp);
 
 var ADMIN_PIN='7363', TRAINER_PIN='8038';
 var RL={officer:'Officer',admin:'Admin',trainer:'Trainer'};
@@ -908,7 +925,26 @@ async function addOfficer(){
 async function removeOfficer(i){if(!confirm('Remove '+officers[i].name+'?'))return;try{await setDoc(doc(db,'config','officers'),{list:officers.filter(function(_,idx){return idx!==i;})});}catch(e){alert('Error removing.');}}
 
 async function bootstrap(){try{var snap=await getDoc(doc(db,'config','officers'));if(snap.exists()&&snap.data().list)officers=snap.data().list;}catch(e){}}
-bootstrap();
+// Unit sign-in: Firestore rules only accept the signed-in unit account. PINs still pick the role.
+document.getElementById('unit-form').addEventListener('submit',async function(e){
+  e.preventDefault();
+  var btn=document.getElementById('unit-btn'),err=document.getElementById('unit-err'),pw=document.getElementById('unit-pass');
+  err.style.display='none';btn.disabled=true;btn.textContent='Signing in\u2026';
+  try{await signInWithEmailAndPassword(auth,document.getElementById('unit-email').value.trim(),pw.value);}
+  catch(x){
+    var c=x&&x.code||'';
+    err.textContent=/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)?'Email or password is incorrect.':c==='auth/network-request-failed'?'No connection. Try again.':c==='auth/too-many-requests'?'Too many attempts. Wait a few minutes.':'Sign-in failed ('+(c||'unknown error')+').';
+    err.style.display='block';
+  }
+  pw.value='';btn.disabled=false;btn.textContent='Sign In';
+});
+onAuthStateChanged(auth,async function(user){
+  if(user){await bootstrap();if(!role)show('login');return;}
+  doLogout();officers=[];
+  document.getElementById('unit-sub').textContent='Sign in once on this device, then use your PIN as usual';
+  document.getElementById('unit-form').style.display='block';
+  show('unit');
+});
 </script>
 </body>
 </html>
